@@ -617,6 +617,8 @@
     }
 
     .memory-card {
+    color: inherit;
+                font-size: inherit;
       background: rgba(30, 41, 59, 0.9);
       border: 2px solid var(--border);
       border-radius: 14px;
@@ -658,6 +660,21 @@
       padding: 0.9rem;
     }
   </style>
+    <style>
+        :is(a[href],button,input,textarea,select,summary,[tabindex],[role="button"]):focus-visible {
+            outline: 3px solid #0e7490 !important;
+            outline-offset: 3px;
+            box-shadow: 0 0 0 3px #fff !important;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: .01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: .01ms !important;
+                scroll-behavior: auto !important;
+            }
+        }
+    </style>
 </head>
 <body>
 
@@ -1616,16 +1633,16 @@
     };
 
     function loadState() {
-      const saved = localStorage.getItem('griego2_u2_state');
-      if (saved) {
-        state = JSON.parse(saved);
-      }
+      try {
+          const saved = JSON.parse(localStorage.getItem('griego2_u2_state'));
+          if (Number.isFinite(saved?.drachmas) && Array.isArray(saved.readSections)) state = saved;
+      } catch { /* Modo sin almacenamiento. */ }
       updateHUD();
       restoreReadButtons();
     }
 
     function saveState() {
-      localStorage.setItem('griego2_u2_state', JSON.stringify(state));
+      try { localStorage.setItem('griego2_u2_state', JSON.stringify(state)); } catch { /* El progreso sigue disponible durante la sesión. */ }
       updateHUD();
     }
 
@@ -1673,7 +1690,7 @@
 
     function resetProgress() {
       if (confirm('¿Quieres reiniciar tus Dracmas y volver a empezar todos los retos?')) {
-        localStorage.removeItem('griego2_u2_state');
+        try { localStorage.removeItem('griego2_u2_state'); } catch { /* El progreso sigue disponible durante la sesión. */ }
         location.reload();
       }
     }
@@ -2458,14 +2475,14 @@
       document.getElementById('memory-status').textContent = `Parejas encontradas: 0 de ${pairs.length}`;
 
       board.innerHTML = cards.map((c, idx) => `
-        <div class="memory-card ${c.isGreek ? 'greek' : ''}" data-pair="${c.pairId}" data-idx="${idx}" onclick="clickMemoryCard(this, ${pairs.length})">
+        <button type="button" class="memory-card ${c.isGreek ? 'greek' : ''}" data-pair="${c.pairId}" data-idx="${idx}" onclick="clickMemoryCard(this, ${pairs.length})">
           ${c.text}
-        </div>
+        </button>
       `).join('');
     }
 
     function clickMemoryCard(cardEl, totalPairs) {
-      if (cardEl.classList.contains('matched') || cardEl === memSelected) return;
+      if (cardEl.classList.contains('matched') || cardEl.classList.contains('selected')) return;
 
       cardEl.classList.add('selected');
 
@@ -2485,7 +2502,7 @@
           addDrachmas(20);
           document.getElementById('memory-status').textContent =
             memMatchedCount === totalPairs
-              ? '🏆 ¡Tablero completado! (+120 Dracmas ganados en este nivel)'
+              ? `🏆 ¡Tablero completado! (+${20 * totalPairs} Dracmas ganados en este nivel)`
               : `✅ ¡Pareja correcta! Encontradas: ${memMatchedCount} de ${totalPairs}`;
         } else {
           const prev = memSelected;
@@ -2644,22 +2661,24 @@
     let maratonTimeLeft = 60;
     let maratonHits = 0;
     let maratonStreak = 0;
+    let maratonDeadline = 0;
 
     function startMaraton() {
       if (maratonTimer) clearInterval(maratonTimer);
+      maratonDeadline = Date.now() + 60000;
       maratonTimeLeft = 60;
       maratonHits = 0;
       maratonStreak = 0;
       nextMaratonQuestion();
       maratonTimer = setInterval(() => {
-        maratonTimeLeft--;
+        maratonTimeLeft = Math.max(0, Math.ceil((maratonDeadline - Date.now()) / 1000));
         const tEl = document.getElementById('maraton-time');
-        if (tEl) tEl.textContent = maratonTimeLeft + 's';
+        if (tEl) tEl.textContent = '⏱️ ' + maratonTimeLeft + 's';
         if (maratonTimeLeft <= 0) {
-          clearInterval(maratonTimer);
+
           finishMaraton();
         }
-      }, 1000);
+      }, 250);
     }
 
     function nextMaratonQuestion() {
@@ -2681,6 +2700,8 @@
     }
 
     function answerMaraton(sel, correct) {
+    if (!maratonTimer) return;
+    if (Date.now() >= maratonDeadline) return finishMaraton();
       if (sel === correct) {
         maratonHits++;
         maratonStreak++;
@@ -2692,6 +2713,8 @@
     }
 
     function finishMaraton() {
+    clearInterval(maratonTimer);
+    maratonTimer = null;
       const box = document.getElementById('maraton-box');
       box.innerHTML = `
         <h3 style="color:var(--gold-light); font-family:var(--font-title); font-size:1.6rem;">🏁 ¡Llegada a Atenas! ¡Νενικήκαμεν! ("¡Hemos vencido!")</h3>
